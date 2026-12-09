@@ -9,7 +9,7 @@ window.CONFIG = {
   },
 
   // 上線後的網址（QR Code 會用這個；空白就用目前開啟的網址）
-  siteUrl: "",
+  siteUrl: "https://luca13505002.github.io/huwei-rest-map/",
 
   // 若之後建好 Google My Maps，可填分享網址，地圖頁會多一顆「開 Google 地圖版」按鈕
   myMapsUrl: "",
