@@ -130,7 +130,8 @@
   // 地圖（不可拖動，固定框住全部據點）
   var map = L.map("pmap", { zoomControl: false, dragging: false, scrollWheelZoom: false,
                             doubleClickZoom: false, touchZoom: false, boxZoom: false, keyboard: false,
-                            attributionControl: false, zoomSnap: 0.25 });
+                            attributionControl: false, zoomSnap: 0.25,
+                            fadeAnimation: false, zoomAnimation: false, markerZoomAnimation: false });
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
   pts.forEach(function (p) {
     L.marker([p.lat, p.lng], { icon: L.divIcon({ className: "", html: '<div class="pin ' + p.type + '">' + p.id + "</div>",
