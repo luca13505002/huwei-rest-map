@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b4a29">
+<title>地圖｜滬尾喘口氣</title>
+<link rel="stylesheet" href="leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="back" href="index.html">‹ 返回</a>
+    <h1 id="title">找地方坐</h1>
+  </header>
+
+  <div id="map" role="img" aria-label="淡水老街據點地圖"></div>
+
+  <main class="content">
+    <button class="btn" id="nearBtn" type="button">📍 離我最近的</button>
+    <p class="notice" id="nearMsg" hidden></p>
+    <div class="legend" id="legend"></div>
+    <ol class="list" id="list"></ol>
+    <a class="btn light" id="myMapsBtn" href="#" target="_blank" rel="noopener" hidden>🗺️ 開 Google 地圖版</a>
+    <p class="attrib">據點為示意資料，尚未實地確認。地圖 © OpenStreetMap 貢獻者。</p>
+  </main>
+</div>
+
+<div class="sheet-mask" id="mask">
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="cardName" id="sheet"></section>
+</div>
+
+<script src="leaflet.js"></script>
+<script src="config.js"></script>
+<script src="points.js"></script>
+<script>
+(function () {
+  var type = new URLSearchParams(location.search).get("type") === "bus" ? "bus" : "rest";
+  var pts = window.POINTS.filter(function (p) { return p.type === type; });
+  var C = window.CONFIG;
+  var origin = null;           // 用來算距離的位置
+  var markers = {};
+
+  document.getElementById("title").textContent = type === "bus" ? "搭車免爬坡" : "找地方坐";
+  document.title = document.getElementById("title").textContent + "｜滬尾喘口氣";
+  document.getElementById("legend").innerHTML = type === "bus"
+    ? "<span>🚌 公車站</span><span>☂️ 有遮雨</span>"
+    : "<span>🪑 可以坐</span><span>🚻 借廁所</span><span>💧 溫開水</span>";
+  if (C.myMapsUrl) {
+    var mm = document.getElementById("myMapsBtn");
+    mm.href = C.myMapsUrl; mm.hidden = false;
+  }
+
+  // ── 距離 ──
+  function meters(a, b) {
+    var R = 6371000, toR = Math.PI / 180;
+    var dLat = (b.lat - a.lat) * toR, dLng = (b.lng - a.lng) * toR;
+    var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(a.lat * toR) * Math.cos(b.lat * toR) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+  function distText(p) {
+    if (!origin) return "";
+    var m = Math.round(meters(origin, p) / 10) * 10;
+    var min = Math.max(1, Math.round(m / 50));   // 長輩步行約每分鐘 50 公尺
+    return "約 " + m + " 公尺・走路 " + min + " 分鐘";
+  }
+  function icons(p) {
+    if (p.type === "bus") return p.shelter ? "☂️ 有遮雨" : "公車站";
+    return (p.seat ? "🪑" : "") + (p.toilet ? " 🚻" : "") + (p.water ? " 💧" : "");
+  }
+
+  // ── 地圖 ──
+  // 地圖程式庫沒載入時（例如網路不穩），隱藏地圖、只用清單
+  var map = null, meMarker = null;
+  if (window.L) {
+  map = L.map("map", { zoomControl: true, attributionControl: true });
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: "© OpenStreetMap"
+  }).addTo(map);
+  pts.forEach(function (p) {
+    var m = L.marker([p.lat, p.lng], {
+      icon: L.divIcon({ className: "", html: '<div class="pin ' + p.type + '">' + p.id + "</div>", iconSize: [46, 46], iconAnchor: [23, 23] }),
+      title: p.name, keyboard: true
+    }).addTo(map);
+    m.on("click", function () { openCard(p); });
+    markers[p.id] = m;
+  });
+  map.fitBounds(L.latLngBounds(pts.map(function (p) { return [p.lat, p.lng]; })), { padding: [30, 30] });
+  } else {
+    document.getElementById("map").hidden = true;
+  }
+
+  // ── 清單 ──
+  function renderList() {
+    var sorted = pts.slice();
+    if (origin) sorted.sort(function (a, b) { return meters(origin, a) - meters(origin, b); });
+    var ol = document.getElementById("list");
+    ol.innerHTML = "";
+    sorted.forEach(function (p) {
+      var li = document.createElement("li");
+      var b = document.createElement("button");
+      b.className = "row"; b.type = "button";
+      b.innerHTML = '<span class="num ' + p.type + '">' + p.id + '</span><span><span class="name"></span><br><span class="meta"></span></span>';
+      b.querySelector(".name").textContent = p.name;
+      b.querySelector(".meta").textContent = [icons(p), distText(p)].filter(Boolean).join("　");
+      b.addEventListener("click", function () { openCard(p); });
+      li.appendChild(b); ol.appendChild(li);
+    });
+    return sorted;
+  }
+  renderList();
+
+  // ── 據點卡 ──
+  var mask = document.getElementById("mask"), sheet = document.getElementById("sheet");
+  function fact(label, v) {
+    var cls = v === true ? "ok" : v === false ? "nok" : "unk";
+    var txt = v === true ? "✔ 有" : v === false ? "✘ 沒有" : "待確認";
+    return '<li><span>' + label + '</span><span class="' + cls + '">' + txt + "</span></li>";
+  }
+  function openCard(p) {
+    Object.keys(markers).forEach(function (k) {
+      var el = markers[k].getElement(); if (el) el.firstChild.classList.toggle("active", +k === p.id);
+    });
+    if (map) map.setView([p.lat, p.lng], Math.max(map.getZoom(), 17));
+    var dest = "https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=" + p.lat + "," + p.lng;
+    var html =
+      '<div class="photo"><span class="cam" aria-hidden="true">📷</span>門面實景照（待實拍）</div>' +
+      '<span class="demo-badge">示意資料・待實地確認</span>' +
+      '<h2 id="cardName"></h2>' +
+      '<div class="meta" style="font-size:24px">' + p.kind + (origin ? "・" + distText(p) : "") + "</div>" +
+      '<ul class="facts">';
+    if (p.type === "rest") {
+      html += fact("🪑 可以坐", p.seat) + fact("🚻 借廁所", p.toilet) + fact("💧 溫開水", p.water) +
+              '<li><span>🕘 開放時間</span><span class="unk">待確認</span></li>';
+    } else {
+      html += fact("☂️ 有遮雨", p.shelter) +
+              '<li><span>🚌 路線</span><span class="unk">看現場站牌</span></li>';
+    }
+    html += "</ul>" +
+      '<a class="btn" href="' + dest + '" target="_blank" rel="noopener">🚶 帶我去</a>' +
+      (p.type === "bus" ? '<a class="btn light" href="call.html">📞 爬不動？叫車</a>' : "") +
+      '<button class="btn light" type="button" id="closeCard">✕ 關閉</button>';
+    sheet.innerHTML = html;
+    sheet.querySelector("#cardName").textContent = p.name;
+    mask.classList.add("open");
+    document.getElementById("closeCard").focus();
+    document.getElementById("closeCard").onclick = closeCard;
+  }
+  function closeCard() { mask.classList.remove("open"); }
+  mask.addEventListener("click", function (e) { if (e.target === mask) closeCard(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeCard(); });
+
+  // ── 離我最近 ──
+  var msg = document.getElementById("nearMsg");
+  function useOrigin(o, note) {
+    origin = o;
+    if (map) {
+    if (meMarker) map.removeLayer(meMarker);
+    meMarker = L.marker([o.lat, o.lng], {
+      icon: L.divIcon({ className: "", html: '<div class="pin me">我</div>', iconSize: [46, 46], iconAnchor: [23, 23] }),
+      title: "我的位置", zIndexOffset: 1000
+    }).addTo(map);
+    }
+    msg.textContent = note; msg.hidden = !note;
+    var sorted = renderList();
+    openCard(sorted[0]);
+  }
+  var demo = { lat: C.demoCenter.lat, lng: C.demoCenter.lng };
+  document.getElementById("nearBtn").addEventListener("click", function () {
+    var btn = this;
+    if (!navigator.geolocation) {
+      useOrigin(demo, "這支手機無法定位，先用「" + C.demoCenter.name + "」示範。");
+      return;
+    }
+    btn.textContent = "📍 找位置中…";
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      btn.textContent = "📍 離我最近的";
+      var me = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      if (meters(me, demo) > 2000) {
+        useOrigin(demo, "您不在淡水老街附近，先用「" + C.demoCenter.name + "」示範。");
+      } else {
+        useOrigin(me, "");
+      }
+    }, function () {
+      btn.textContent = "📍 離我最近的";
+      useOrigin(demo, "沒有取得定位，先用「" + C.demoCenter.name + "」示範。");
+    }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
+  });
+})();
+</script>
+</body>
+</html>

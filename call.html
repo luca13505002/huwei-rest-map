@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b4a29">
+<title>一鍵打電話｜滬尾喘口氣</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="back" href="index.html">‹ 返回</a>
+    <h1>一鍵打電話</h1>
+  </header>
+  <main class="content">
+    <p style="margin:0 0 14px">按一下，手機會跳到<b>撥號畫面</b>，再按綠色按鈕就打出去。</p>
+    <div id="buttons"></div>
+    <p class="attrib">課堂示範：「打給家人」使用組員手機號碼。</p>
+  </main>
+</div>
+<script src="config.js"></script>
+<script>
+(function () {
+  var P = window.CONFIG.phones;
+  var icons = { care: "🏥", taxi: "🚕", family: "👨‍👩‍👧" };
+  var box = document.getElementById("buttons");
+  ["care", "taxi", "family"].forEach(function (k) {
+    var p = P[k];
+    var a = document.createElement("a");
+    a.className = "callbtn " + k;
+    a.innerHTML = '<span class="big"></span><span class="tel"></span><span class="note"></span>';
+    a.querySelector(".big").textContent = icons[k] + " " + p.label;
+    a.querySelector(".tel").textContent = p.number || "（尚未設定號碼）";
+    a.querySelector(".note").textContent = p.note;
+    box.appendChild(a);
+    if (p.number) {
+      a.href = "tel:" + p.number.replace(/[^\d+]/g, "");
+    } else {
+      a.href = "#";
+      var m = document.createElement("p");
+      m.className = "msgbox";
+      m.textContent = "還沒設定家人電話：請在 config.js 的 family.number 填入號碼。";
+      box.appendChild(m);
+      a.addEventListener("click", function (e) { e.preventDefault(); m.classList.add("show"); });
+    }
+  });
+})();
+</script>
+</body>
+</html>

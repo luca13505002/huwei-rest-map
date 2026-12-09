@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A4 紙本微地圖｜滬尾喘口氣</title>
+<link rel="stylesheet" href="leaflet.css">
+<style>
+  @page { size: A4 portrait; margin: 0; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #9aa3ad;
+    color: #111;
+    font-family: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .toolbar {
+    position: sticky; top: 0; z-index: 2000;
+    display: flex; gap: 10px; justify-content: center;
+    padding: 10px; background: #0b4a29;
+  }
+  .toolbar a, .toolbar button {
+    min-height: 64px; padding: 0 18px;
+    border: 3px solid #fff; border-radius: 14px;
+    background: transparent; color: #fff;
+    font-family: inherit; font-size: 24px; font-weight: 700; line-height: 58px;
+    text-decoration: none; cursor: pointer;
+  }
+  .sheets { padding: 16px 0; }
+  .page {
+    width: 210mm; height: 297mm;
+    margin: 0 auto 16px;
+    padding: 12mm 12mm 10mm;
+    background: #fff;
+    overflow: hidden;
+    display: flex; flex-direction: column;
+    box-shadow: 0 2px 12px rgba(0,0,0,.35);
+  }
+  h1 { font-size: 30pt; line-height: 1.15; margin: 0 0 1mm; }
+  .lead { font-size: 18pt; margin: 0 0 3mm; }
+  h2 { font-size: 22pt; margin: 4mm 0 2mm; padding-left: 3mm; border-left: 3mm solid #0b4a29; }
+  #pmap { flex: none; height: 112mm; border: 0.8mm solid #111; }
+  .pin {
+    width: 34px; height: 34px; border-radius: 50%;
+    border: 3px solid #fff; box-shadow: 0 0 0 2px #111;
+    color: #fff; font: 800 17px/28px "Noto Sans TC","Microsoft JhengHei",sans-serif; text-align: center;
+  }
+  .pin.rest { background: #0b3a8c; }
+  .pin.bus  { background: #0b4a29; }
+  .key { display: flex; flex-wrap: wrap; gap: 2mm 8mm; font-size: 18pt; margin: 3mm 0 0; }
+  .dot { display: inline-block; width: 7mm; height: 7mm; border-radius: 50%; vertical-align: -1mm; margin-right: 2mm; }
+  table { width: 100%; border-collapse: collapse; font-size: 20pt; }
+  td { padding: 1.2mm 2mm; border-bottom: 0.4mm solid #999; vertical-align: middle; }
+  td.n { width: 13mm; }
+  td.n span {
+    display: inline-block; width: 10mm; height: 10mm; border-radius: 50%;
+    color: #fff; font-weight: 800; font-size: 16pt; line-height: 10mm; text-align: center;
+  }
+  td.f { width: 34mm; text-align: right; white-space: nowrap; }
+  .phones { display: flex; gap: 6mm; align-items: stretch; margin-top: 2mm; }
+  .phones ul { flex: 1; list-style: none; margin: 0; padding: 0; }
+  .phones li { font-size: 22pt; font-weight: 800; padding: 1.5mm 0; border-bottom: 0.4mm solid #999; }
+  .phones li small { font-size: 16pt; font-weight: 400; }
+  .qr { width: 52mm; text-align: center; font-size: 16pt; font-weight: 700; }
+  .qr svg, .qr img { width: 46mm; height: 46mm; display: block; margin: 0 auto 1mm; }
+  .foot { margin-top: auto; font-size: 12pt; color: #333; border-top: 0.4mm solid #999; padding-top: 2mm; }
+  .demo { background: #fff1c2; color: #5c2e00; font-weight: 700; padding: 0 2mm; }
+
+  @media screen and (max-width: 840px) { .sheets { zoom: var(--fit, 1); } }
+  @media print {
+    body { background: #fff; }
+    .toolbar { display: none; }
+    .sheets { padding: 0; zoom: 1 !important; }
+    .page { margin: 0; box-shadow: none; page-break-after: always; break-after: page; }
+    .page:last-child { page-break-after: auto; break-after: auto; }
+  }
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <a href="index.html">‹ 返回</a>
+  <button type="button" onclick="window.print()">🖨️ 列印／存成 PDF</button>
+</div>
+
+<div class="sheets">
+  <!-- 正面 -->
+  <section class="page">
+    <h1>淡水老街 喘口氣・搭車 微地圖</h1>
+    <p class="lead">走累了找藍色號碼坐一下；爬不動找綠色號碼搭公車。</p>
+    <div id="pmap"></div>
+    <div class="key">
+      <span><span class="dot" style="background:#0b3a8c"></span>歇腳點（1–12）</span>
+      <span><span class="dot" style="background:#0b4a29"></span>公車站（13–18）</span>
+      <span>🪑 可坐　🚻 借廁　💧 溫水　☂️ 遮雨</span>
+    </div>
+    <h2>🚌 免爬坡公車站</h2>
+    <table id="busTable"></table>
+    <p class="foot"><span class="demo">示意資料</span> 據點與設施尚未實地確認，僅供課堂示範。地圖 © OpenStreetMap 貢獻者。《滬尾喘口氣・銀髮友善網》</p>
+  </section>
+
+  <!-- 背面 -->
+  <section class="page">
+    <h2 style="margin-top:0">🪑 可以坐一下的地方</h2>
+    <table id="restTable"></table>
+    <h2>📞 一通電話就有人幫忙</h2>
+    <div class="phones">
+      <ul id="phoneList"></ul>
+      <div class="qr"><div id="qr"></div>手機掃我<br>看地圖、一鍵撥號</div>
+    </div>
+    <p class="foot"><span class="demo">示意資料</span> 撥號前請確認號碼；「家人」欄可自行填寫：＿＿＿＿＿＿＿＿＿＿</p>
+  </section>
+</div>
+
+<script src="leaflet.js"></script>
+<script src="qrcode.js"></script>
+<script src="config.js"></script>
+<script src="points.js"></script>
+<script>
+(function () {
+  var pts = window.POINTS, C = window.CONFIG;
+
+  // 手機上把 A4 縮到螢幕寬
+  function fit() {
+    var px = 210 * 96 / 25.4 + 16;
+    document.documentElement.style.setProperty("--fit", Math.min(1, window.innerWidth / px));
+  }
+  fit(); window.addEventListener("resize", fit);
+
+  // 地圖（不可拖動，固定框住全部據點）
+  var map = L.map("pmap", { zoomControl: false, dragging: false, scrollWheelZoom: false,
+                            doubleClickZoom: false, touchZoom: false, boxZoom: false, keyboard: false,
+                            attributionControl: false, zoomSnap: 0.25 });
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
+  pts.forEach(function (p) {
+    L.marker([p.lat, p.lng], { icon: L.divIcon({ className: "", html: '<div class="pin ' + p.type + '">' + p.id + "</div>",
+      iconSize: [34, 34], iconAnchor: [17, 17] }), interactive: false }).addTo(map);
+  });
+  map.fitBounds(L.latLngBounds(pts.map(function (p) { return [p.lat, p.lng]; })), { padding: [28, 28] });
+
+  // 表格
+  function esc(s) { var d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
+  function row(p) {
+    var color = p.type === "rest" ? "#0b3a8c" : "#0b4a29";
+    var f = p.type === "rest"
+      ? (p.seat ? "🪑" : "") + (p.toilet ? "🚻" : "") + (p.water ? "💧" : "")
+      : (p.shelter ? "☂️" : "");
+    return '<tr><td class="n"><span style="background:' + color + '">' + p.id + "</span></td><td>" + esc(p.name) +
+           '</td><td class="f">' + f + "</td></tr>";
+  }
+  document.getElementById("restTable").innerHTML = pts.filter(function (p) { return p.type === "rest"; }).map(row).join("");
+  document.getElementById("busTable").innerHTML = pts.filter(function (p) { return p.type === "bus"; }).map(row).join("");
+
+  // 電話
+  var ph = C.phones, icons = { care: "🏥", taxi: "🚕", family: "👨‍👩‍👧" };
+  document.getElementById("phoneList").innerHTML = ["care", "taxi", "family"].map(function (k) {
+    var num = k === "family" ? "＿＿＿＿＿＿＿＿" : esc(ph[k].number);
+    return "<li>" + icons[k] + " " + esc(ph[k].label) + "　" + num + "<br><small>" + esc(ph[k].note) + "</small></li>";
+  }).join("");
+
+  // QR Code：指向手機版首頁
+  var url = C.siteUrl || location.href.replace(/print\.html.*$/, "index.html");
+  if (window.qrcode) {
+    var qr = qrcode(0, "M"); qr.addData(url); qr.make();
+    document.getElementById("qr").innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+  } else {
+    document.getElementById("qr").textContent = url;
+  }
+})();
+</script>
+</body>
+</html>
